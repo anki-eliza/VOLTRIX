@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VOLTRIX · {{ page_title }}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.3"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js"></script>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <script src="/static/js/interactions.js"></script>
+</head>
+<body class="min-h-screen bg-[#080D18] text-[#F1F5F9] antialiased" x-data="{ sidebarOpen: true, mobileMenu: false }">
+  <div class="flex min-h-screen">
+    <!-- Persistent Collapsible Sidebar -->
+    <aside
+      :class="sidebarOpen ? 'lg:w-64' : 'lg:w-16'"
+      class="hidden lg:flex flex-col shrink-0 bg-[#0D1524] border-r border-slate-800/80 transition-all duration-200"
+    >
+      <div class="flex items-center justify-between px-4 h-14 border-b border-slate-800/80">
+        <a href="/overview" class="flex items-center gap-2.5 overflow-hidden">
+          <svg class="w-7 h-7 shrink-0 text-[#00D4FF]" viewBox="0 0 28 28" fill="none">
+            <rect x="3" y="7" width="19" height="14" rx="2.5" stroke="currentColor" stroke-width="1.8" />
+            <path d="M22 11h2.5a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H22" stroke="currentColor" stroke-width="1.8" />
+            <path d="M12.5 10.5L9.5 14h3.5l-1 3.5 3.5-4H12l.5-3z" fill="#8B5CF6" />
+          </svg>
+          <div x-show="sidebarOpen" class="leading-tight">
+            <div class="text-sm font-bold tracking-wider text-slate-100">VOLTRIX</div>
+            <div class="text-[10px] text-[#00D4FF] tracking-wide">Design. Simulate. Validate.</div>
+          </div>
+        </a>
+        <button @click="sidebarOpen = !sidebarOpen" class="text-slate-400 hover:text-white text-xs px-1.5 py-1 rounded border border-slate-700/60" title="Toggle sidebar">
+          <span x-text="sidebarOpen ? '«' : '»'"></span>
+        </button>
+      </div>
+
+      <nav class="flex-1 py-3 px-2 space-y-1 text-sm overflow-y-auto">
+        {% set nav_items = [
+          ('overview', '/overview', '1. Overview'),
+          ('design', '/design', '2. Design Studio'),
+          ('compare', '/compare', '3. Design Comparison'),
+          ('optimiser', '/optimiser', '4. Design Optimiser'),
+          ('estimator', '/estimator', '5. Thermal Estimator'),
+          ('risk', '/risk', '6. Risk Analysis'),
+          ('faults', '/faults', '7. Fault Injection Lab'),
+          ('conflicts', '/conflicts', '8. Conflict Checker'),
+          ('digital_twin', '/digital-twin', '9. Digital Twin & Cal'),
+          ('hardware', '/hardware', '10. Hardware Explorer')
+        ] %}
+        {% for key, url, label in nav_items %}
+        <a href="{{ url }}"
+           class="flex items-center gap-2.5 px-3 py-2 rounded-md transition-colors {{ 'bg-[#18263A] text-[#00D4FF] border border-[#00D4FF]/30' if active_nav == key else 'text-slate-400 hover:text-slate-100 hover:bg-[#121E30]' }}">
+          <span class="w-1.5 h-1.5 rounded-full shrink-0 {{ 'bg-[#00D4FF]' if active_nav == key else 'bg-slate-600' }}"></span>
+          <span x-show="sidebarOpen" class="truncate">{{ label }}</span>
+        </a>
+        {% endfor %}
+      </nav>
+
+      <div x-show="sidebarOpen" class="p-3 border-t border-slate-800/80 text-xs text-slate-400 space-y-1.5">
+        <div class="flex justify-between">
+          <span>Active Pack</span>
+          <span class="font-mono-num text-slate-200">4S{{ cfg.Np }}P · Path {{ cfg.design_path }}</span>
+        </div>
+        <div class="flex justify-between">
+          <span>Load / Ta</span>
+          <span class="font-mono-num text-slate-200">{{ cfg.P|int }} W · {{ cfg.Ta|int }} °C</span>
+        </div>
+        <div class="flex justify-between">
+          <span>R25</span>
+          <span class="font-mono-num text-slate-200">{{ "%.1f"|format(cfg.r25_mohm) }} mΩ</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Top Navigation Bar -->
+      <header class="h-14 bg-[#0D1524]/90 border-b border-slate-800/80 px-4 lg:px-6 flex items-center justify-between gap-4 sticky top-0 z-20 backdrop-blur">
+        <div class="flex items-center gap-3 min-w-0">
+          <button @click="mobileMenu = !mobileMenu" class="lg:hidden px-2 py-1 rounded border border-slate-700 text-slate-300 text-xs">Menu</button>
+          <div class="truncate">
+            <span class="text-xs uppercase tracking-wider text-slate-400">Project</span>
+            <span class="ml-2 text-sm font-semibold text-slate-100">{{ cfg.project_name }}</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5 text-xs flex-wrap">
+          <span class="px-2.5 py-1 rounded border border-slate-700 bg-[#121E30] text-slate-300 font-mono-num">
+            Arch {{ cfg.design_path }} · 4S{{ cfg.Np }}P
+          </span>
+          {% if cfg.calibrated %}
+          <span class="px-2.5 py-1 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 font-mono-num">
+            R25 Calibrated ({{ "%.1f"|format(cfg.r25_mohm) }} mΩ)
+          </span>
+          {% else %}
+          <span class="px-2.5 py-1 rounded border border-amber-500/40 bg-amber-500/10 text-amber-300 font-mono-num">
+            R25 Assumed ({{ "%.1f"|format(cfg.r25_mohm) }} mΩ)
+          </span>
+          {% endif %}
+          <span class="px-2.5 py-1 rounded border border-[#00D4FF]/30 bg-[#00D4FF]/10 text-[#00D4FF] font-mono-num">
+            Engine Ready
+          </span>
+          <a href="/api/export/simulation.csv" class="px-3 py-1 rounded bg-[#18263A] hover:bg-slate-700 border border-slate-600 text-slate-100 font-medium">
+            Export CSV
+          </a>
+        </div>
+      </header>
+
+      <!-- Mobile Drawer -->
+      <div x-show="mobileMenu" x-cloak class="lg:hidden bg-[#0D1524] border-b border-slate-800 px-4 py-2 grid grid-cols-2 gap-1 text-xs">
+        <a href="/overview" class="py-1.5 text-slate-300">1. Overview</a>
+        <a href="/design" class="py-1.5 text-slate-300">2. Design Studio</a>
+        <a href="/compare" class="py-1.5 text-slate-300">3. Comparison</a>
+        <a href="/optimiser" class="py-1.5 text-slate-300">4. Optimiser</a>
+        <a href="/estimator" class="py-1.5 text-slate-300">5. Estimator</a>
+        <a href="/risk" class="py-1.5 text-slate-300">6. Risk Analysis</a>
+        <a href="/faults" class="py-1.5 text-slate-300">7. Fault Lab</a>
+        <a href="/conflicts" class="py-1.5 text-slate-300">8. Conflicts</a>
+        <a href="/digital-twin" class="py-1.5 text-slate-300">9. Digital Twin</a>
+        <a href="/hardware" class="py-1.5 text-slate-300">10. Hardware Explorer</a>
+      </div>
+
+      <main class="flex-1 p-4 lg:p-6 space-y-6">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+</body>
+</html>

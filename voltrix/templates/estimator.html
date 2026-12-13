@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-100">Thermal Observer &amp; 3-Sensor Planner</h1>
+    <p class="text-sm text-slate-400">Scores every 3-sensor subset across 4 resistance scenarios to minimize worst hotspot estimation error.</p>
+  </div>
+  <form method="post" action="/estimator/plan">
+    <button type="submit" class="px-4 py-2 rounded bg-[#00D4FF] hover:bg-cyan-300 text-[#080D18] font-semibold text-sm">
+      Run Sensor Planner
+    </button>
+  </form>
+</div>
+
+{% if planner_res and replay_res %}
+<div class="voltrix-card rounded-lg overflow-x-auto">
+  <table class="w-full text-left text-xs">
+    <thead class="bg-[#0D1524] text-slate-400 uppercase">
+      <tr><th class="px-4 py-2.5">Layout</th><th class="px-4 py-2.5">Sensors (Cell No.)</th><th class="px-4 py-2.5">Worst Hotspot Error</th><th class="px-4 py-2.5">Hottest Cell Identified</th></tr>
+    </thead>
+    <tbody class="divide-y divide-slate-800/80 font-mono-num">
+      <tr><td class="px-4 py-2 font-sans text-slate-300">Baseline corner</td><td class="px-4 py-2">1</td><td class="px-4 py-2">{{ "%.1f"|format(planner_res.corner_err) }} K</td><td class="px-4 py-2">{{ "%.0f"|format(planner_res.corner_id * 100) }} %</td></tr>
+      <tr><td class="px-4 py-2 font-sans text-[#00D4FF] font-semibold">Planner choice</td><td class="px-4 py-2">{{ best_1based|join(', ') }}</td><td class="px-4 py-2 text-emerald-400">{{ "%.1f"|format(planner_res.err) }} K</td><td class="px-4 py-2">{{ "%.0f"|format(planner_res.idrate * 100) }} %</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="voltrix-card rounded-lg p-4 space-y-4" x-data="{ step: {{ replay_res.step }}, t_s: {{ replay_res.t_s }}, errK: {{ replay_res.max_step_err_K }} }">
+  <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+    <span class="font-semibold text-slate-200">Simulation Replay Time-Step</span>
+    <span class="font-mono-num text-[#00D4FF]">Step <span x-text="step"></span> (<span x-text="t_s"></span> s) · Max step error: <span x-text="errK"></span> K</span>
+  </div>
+  <input type="range" min="0" max="{{ replay_res.max_step }}" x-model="step"
+         @input="fetch('/estimator/replay?step=' + step).then(r => r.json()).then(d => { t_s = d.t_s; errK = d.max_step_err_K; VoltrixCharts.renderHeatmap('est-true-heat', d.true_heatmap); VoltrixCharts.renderHeatmap('est-obs-heat', d.est_heatmap); })"
+         class="w-full accent-[#00D4FF]" />
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div><div class="text-xs font-semibold text-slate-300 mb-1">True Cell Temperatures</div><div id="est-true-heat"></div></div>
+    <div><div class="text-xs font-semibold text-slate-300 mb-1">Estimated from 3 Sensors</div><div id="est-obs-heat"></div></div>
+  </div>
+
+  <form method="post" action="/estimator/apply">
+    <button type="submit" class="px-4 py-2 rounded bg-[#8B5CF6]/20 border border-[#8B5CF6]/50 text-violet-200 text-xs font-semibold hover:bg-[#8B5CF6]/30">
+      Use Planner Layout for Designs B/C
+    </button>
+  </form>
+</div>
+
+<script>
+  const R = {{ replay_json|safe }};
+  VoltrixCharts.renderHeatmap('est-true-heat', R.true_heatmap);
+  VoltrixCharts.renderHeatmap('est-obs-heat', R.est_heatmap);
+</script>
+{% else %}
+<div class="voltrix-card rounded-lg p-6 text-sm text-slate-400">
+  Click <strong>Run Sensor Planner</strong> to compute the optimal 3-sensor placement for {{ cfg.Np }}P.
+</div>
+{% endif %}
+{% endblock %}

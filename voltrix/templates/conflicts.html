@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+<div>
+  <h1 class="text-2xl font-bold text-slate-100">Conflict Checker (C1–C7) &amp; Traceability Ledger</h1>
+  <p class="text-sm text-slate-400">Active Design {{ cfg.design_path }} · Planned bench validation steps remain explicitly distinguished from completed software checks.</p>
+</div>
+
+<div class="voltrix-card rounded-lg overflow-x-auto">
+  <div class="px-4 py-3 border-b border-slate-800 text-sm font-semibold">Conflict Checker (C1–C7)</div>
+  <table class="w-full text-left text-xs">
+    <thead class="bg-[#0D1524] text-slate-400 uppercase">
+      <tr><th class="px-4 py-2.5">Rule</th><th class="px-4 py-2.5">Check</th><th class="px-4 py-2.5">Status</th><th class="px-4 py-2.5">Finding</th></tr>
+    </thead>
+    <tbody class="divide-y divide-slate-800/80">
+      {% for rule, check, st, finding in conflicts %}
+      <tr>
+        <td class="px-4 py-2 font-mono-num font-semibold text-slate-100">{{ rule }}</td>
+        <td class="px-4 py-2 text-slate-300">{{ check }}</td>
+        <td class="px-4 py-2 font-mono-num">
+          {% if st == 'ok' %}<span class="text-emerald-400">PASS</span>
+          {% elif st == 'warn' %}<span class="text-amber-400">WARNING</span>
+          {% else %}<span class="text-rose-400">FAIL</span>{% endif %}
+        </td>
+        <td class="px-4 py-2 text-slate-300">{{ finding }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="voltrix-card rounded-lg overflow-x-auto">
+  <div class="px-4 py-3 border-b border-slate-800 text-sm font-semibold">Traceability Ledger</div>
+  <table class="w-full text-left text-xs">
+    <thead class="bg-[#0D1524] text-slate-400 uppercase">
+      <tr><th class="px-4 py-2.5">Req</th><th class="px-4 py-2.5">Component</th><th class="px-4 py-2.5">Assumption</th><th class="px-4 py-2.5">Model</th><th class="px-4 py-2.5">Result</th><th class="px-4 py-2.5">Evidence</th><th class="px-4 py-2.5">Validation Status</th></tr>
+    </thead>
+    <tbody class="divide-y divide-slate-800/80">
+      {% for row in ledger %}
+      <tr>
+        <td class="px-4 py-2 font-mono-num font-semibold text-[#00D4FF]">{{ row.req }}</td>
+        <td class="px-4 py-2 text-slate-200">{{ row.component }}</td>
+        <td class="px-4 py-2 text-slate-400">{{ row.assumption }}</td>
+        <td class="px-4 py-2 text-slate-300">{{ row.model }}</td>
+        <td class="px-4 py-2 font-mono-num text-slate-100">{{ row.result }}</td>
+        <td class="px-4 py-2 text-slate-300">{{ row.evidence }}</td>
+        <td class="px-4 py-2 text-amber-300">{{ row.status }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

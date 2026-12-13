@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block content %}
+<div>
+  <h1 class="text-2xl font-bold text-slate-100">Digital Twin &amp; Parameter Calibration</h1>
+  <p class="text-sm text-slate-400">Align uploaded ESP32 / reference CSV channels with the Python engine, inspect MAE/RMSE/MaxAE residuals, and fit identifiable R25.</p>
+</div>
+
+{% if error %}
+<div class="p-3 rounded bg-rose-500/10 border border-rose-500/40 text-rose-300 text-xs">{{ error }}</div>
+{% endif %}
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+  <form method="post" action="/digital-twin/upload" enctype="multipart/form-data" class="voltrix-card rounded-lg p-4 space-y-3 text-xs">
+    <div class="text-sm font-semibold text-slate-100">1. Upload / Map Hardware CSV</div>
+    <input type="file" name="file" accept=".csv" class="block w-full text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:bg-[#18263A] file:text-[#00D4FF] file:font-semibold" />
+    <div class="grid grid-cols-2 gap-2">
+      <div><label class="text-slate-400">Time column</label><input name="time_col" value="sample_min" class="mt-1 w-full rounded bg-[#080D18] border border-slate-700 px-2 py-1 font-mono-num" /></div>
+      <div><label class="text-slate-400">Temperature column</label><input name="temp_col" value="T1_C_model" class="mt-1 w-full rounded bg-[#080D18] border border-slate-700 px-2 py-1 font-mono-num" /></div>
+      <div><label class="text-slate-400">Voltage column</label><input name="volt_col" value="terminal_voltage_V_model" class="mt-1 w-full rounded bg-[#080D18] border border-slate-700 px-2 py-1 font-mono-num" /></div>
+      <div><label class="text-slate-400">Current column</label><input name="curr_col" value="load_current_A" class="mt-1 w-full rounded bg-[#080D18] border border-slate-700 px-2 py-1 font-mono-num" /></div>
+    </div>
+    <button type="submit" class="px-4 py-2 rounded bg-[#00D4FF] text-[#080D18] font-semibold">Run Digital Twin Comparison &amp; Fit</button>
+  </form>
+
+  <div class="voltrix-card rounded-lg p-4 space-y-3 text-xs flex flex-col justify-between">
+    <div>
+      <div class="text-sm font-semibold text-slate-100">2. Software Replay Benchmark (4S{{ cfg.Np }}P Pack)</div>
+      <p class="mt-1 text-slate-400">Replays a synthetic ESP32 log generated with hidden true R25 = 27 mΩ using <code>engine.calibrate</code>.</p>
+    </div>
+    <form method="post" action="/digital-twin/replay">
+      <button type="submit" class="px-4 py-2 rounded bg-[#8B5CF6] hover:bg-violet-500 text-white font-semibold">Replay Synthetic Log (27 mΩ)</button>
+    </form>
+  </div>
+</div>
+
+{% if twin %}
+<div class="voltrix-card rounded-lg p-3 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
+  <span><strong>Mode:</strong> <span class="font-mono-num text-[#00D4FF]">{{ twin.report.mode }}</span> · {{ twin.report.provenance_note }}</span>
+  <a href="/digital-twin/export.csv" class="px-3 py-1 rounded bg-[#18263A] border border-slate-600 text-slate-100">Download Calibration CSV</a>
+</div>
+
+<div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+  <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">RMSE before / after</div><div class="text-base font-mono-num font-semibold mt-0.5">{{ twin.report.rmse_before }} → <span class="text-emerald-400">{{ twin.report.rmse_after }} K</span></div></div>
+  <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">MAE before / after</div><div class="text-base font-mono-num font-semibold mt-0.5">{{ twin.report.mae_before }} → <span class="text-emerald-400">{{ twin.report.mae_after }} K</span></div></div>
+  <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Max Abs Error</div><div class="text-base font-mono-num font-semibold mt-0.5">{{ twin.report.max_ae_before }} → {{ twin.report.max_ae_after }} K</div></div>
+  <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Fitted R25</div><div class="text-base font-mono-num font-semibold text-[#00D4FF] mt-0.5">{{ twin.report.best_r25_mohm }} mΩ</div></div>
+  <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Range (+0.5 K)</div><div class="text-base font-mono-num font-semibold mt-0.5">{{ twin.report.acceptable_range_mohm[0] }}–{{ twin.report.acceptable_range_mohm[1] }} mΩ</div></div>
+</div>
+
+{% if twin.report.mode == 'pack_4s_np' %}
+<form method="post" action="/digital-twin/apply-r25">
+  <input type="hidden" name="best_r25_mohm" value="{{ twin.report.best_r25_mohm }}" />
+  <button type="submit" class="px-4 py-2 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">
+    Write R25 = {{ twin.report.best_r25_mohm }} mΩ to Library (Mark Calibrated)
+  </button>
+</form>
+{% endif %}
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+  <div class="voltrix-card rounded-lg p-4"><div id="twin-temp" class="h-72"></div></div>
+  <div class="voltrix-card rounded-lg p-4"><div id="twin-resid" class="h-72"></div></div>
+</div>
+
+<script>
+  const T = {{ twin_json|safe }};
+  VoltrixCharts.render('twin-temp', [
+    { x: T.t, y: T.meas, type: 'scatter', mode: 'lines', name: 'Reference / Measured', line: { color: '#94A3B8' } },
+    { x: T.t, y: T.before, type: 'scatter', mode: 'lines', name: 'Before Fit', line: { dash: 'dash', color: '#EF4444' } },
+    { x: T.t, y: T.after, type: 'scatter', mode: 'lines', name: 'After Fit (' + T.report.best_r25_mohm + ' mΩ)', line: { color: '#10B981' } }
+  ], { title: { text: 'Temperature Alignment & Calibration', font: { size: 13 } }, xaxis: { title: T.time_unit || 's' }, yaxis: { title: '°C' } });
+
+  VoltrixCharts.render('twin-resid', [
+    { x: T.t, y: T.residuals, type: 'scatter', mode: 'lines', name: 'Residual (Ref - Fit)', line: { color: '#00D4FF' } }
+  ], { title: { text: 'Post-Calibration Residual vs Time', font: { size: 13 } }, xaxis: { title: T.time_unit || 's' }, yaxis: { title: 'ΔT (K)' } });
+</script>
+{% endif %}
+
+<div class="voltrix-card rounded-lg overflow-x-auto">
+  <div class="px-4 py-3 border-b border-slate-800 text-sm font-semibold">Bench Validation Plan (T-01 to T-08)</div>
+  <table class="w-full text-left text-xs">
+    <thead class="bg-[#0D1524] text-slate-400 uppercase">
+      <tr><th class="px-4 py-2.5">Test</th><th class="px-4 py-2.5">Purpose</th><th class="px-4 py-2.5">Acceptance</th><th class="px-4 py-2.5">Status</th></tr>
+    </thead>
+    <tbody class="divide-y divide-slate-800/80">
+      {% for tid, purpose, acc in bench_plan %}
+      <tr>
+        <td class="px-4 py-2 font-mono-num font-semibold text-slate-100">{{ tid }}</td>
+        <td class="px-4 py-2 text-slate-300">{{ purpose }}</td>
+        <td class="px-4 py-2 text-slate-400">{{ acc }}</td>
+        <td class="px-4 py-2 font-mono-num {{ 'text-emerald-400' if loop.last and cfg.calibrated else 'text-amber-300' }}">
+          {{ 'done (software replay)' if loop.last and cfg.calibrated else 'planned (bench)' }}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

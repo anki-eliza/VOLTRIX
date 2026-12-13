@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block content %}
+<div>
+  <h1 class="text-2xl font-bold text-slate-100">Design Studio</h1>
+  <p class="text-sm text-slate-400">Configure pack architecture, operating load, ambient conditions, and run lumped thermal-electrical simulation.</p>
+</div>
+
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+  <!-- Parameter Panel -->
+  <form method="post" action="/design/run" class="xl:col-span-4 voltrix-card rounded-lg p-4 space-y-4">
+    <h2 class="text-sm font-semibold text-[#00D4FF] uppercase tracking-wider">Pack Configuration</h2>
+
+    <div class="space-y-2 text-xs">
+      <div class="text-slate-300 font-medium">Architecture</div>
+      {% for k in ['A', 'B', 'C'] %}
+      <label class="flex items-start gap-2 p-2 rounded border cursor-pointer {{ 'border-[#00D4FF]/60 bg-[#18263A]' if cfg.design_path == k else 'border-slate-800 bg-[#0D1524]' }}">
+        <input type="radio" name="design_path" value="{{ k }}" {{ 'checked' if cfg.design_path == k else '' }} class="mt-0.5 accent-[#00D4FF]" />
+        <span><strong class="text-slate-100">{{ k }}:</strong> <span class="text-slate-300">{{ arch_names[k] }}</span></span>
+      </label>
+      {% endfor %}
+    </div>
+
+    <div class="grid grid-cols-2 gap-3 text-xs">
+      <div>
+        <label class="block text-slate-400 mb-1">Parallel strings (2–5)</label>
+        <input type="number" name="Np" min="2" max="5" step="1" value="{{ cfg.Np }}" class="w-full rounded bg-[#080D18] border border-slate-700 px-2.5 py-1.5 font-mono-num text-slate-100" />
+      </div>
+      <div>
+        <label class="block text-slate-400 mb-1">Load (100–800 W)</label>
+        <input type="number" name="P" min="100" max="800" step="50" value="{{ cfg.P|int }}" class="w-full rounded bg-[#080D18] border border-slate-700 px-2.5 py-1.5 font-mono-num text-slate-100" />
+      </div>
+      <div>
+        <label class="block text-slate-400 mb-1">Ambient (15–45 °C)</label>
+        <input type="number" name="Ta" min="15" max="45" step="1" value="{{ cfg.Ta|int }}" class="w-full rounded bg-[#080D18] border border-slate-700 px-2.5 py-1.5 font-mono-num text-slate-100" />
+      </div>
+      <div>
+        <label class="block text-slate-400 mb-1">R25 (12–35 mΩ)</label>
+        <input type="number" name="r25_mohm" min="12.0" max="35.0" step="0.5" value="{{ cfg.r25_mohm }}" class="w-full rounded bg-[#080D18] border border-slate-700 px-2.5 py-1.5 font-mono-num text-slate-100" />
+      </div>
+      <div class="col-span-2">
+        <label class="block text-slate-400 mb-1">Derating start (45–55 °C)</label>
+        <input type="number" name="Td0" min="45" max="55" step="1" value="{{ cfg.Td0|int }}" class="w-full rounded bg-[#080D18] border border-slate-700 px-2.5 py-1.5 font-mono-num text-slate-100" />
+      </div>
+    </div>
+
+    <button type="submit" class="w-full py-2.5 rounded bg-[#00D4FF] hover:bg-cyan-300 text-[#080D18] font-semibold text-sm transition-colors">
+      Run Simulation
+    </button>
+  </form>
+
+  <!-- Simulation Outputs -->
+  <div class="xl:col-span-8 space-y-4">
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Peak cell T</div><div class="text-lg font-mono-num font-semibold mt-0.5">{{ "%.1f"|format(r.pk) }} °C</div></div>
+      <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Sensor peak</div><div class="text-lg font-mono-num font-semibold mt-0.5">{{ "%.1f"|format(r.sensPk) }} °C</div></div>
+      <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Cell spread</div><div class="text-lg font-mono-num font-semibold mt-0.5">{{ "%.1f"|format(r.spr) }} K</div></div>
+      <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Energy / Min P</div><div class="text-lg font-mono-num font-semibold mt-0.5">{{ "%.1f"|format(r.E) }} Wh · {{ "%.0f"|format(r.minP) }} W</div></div>
+      <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Rapid-charge peak</div><div class="text-lg font-mono-num font-semibold mt-0.5">{{ "%.1f"|format(r.ch.pk) }} °C ({{ r.ch.min }}m)</div></div>
+      <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">BOM</div><div class="text-lg font-mono-num font-semibold mt-0.5">₹{{ "{:,}".format(r.bom) }}</div></div>
+      <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Mass</div><div class="text-lg font-mono-num font-semibold mt-0.5">{{ "%.2f"|format(r.mass) }} kg</div></div>
+      <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Volume</div><div class="text-lg font-mono-num font-semibold mt-0.5">{{ "%.2f"|format(r.vol) }} L</div></div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="voltrix-card rounded-lg p-4"><div id="ds-discharge" class="h-72"></div></div>
+      <div class="voltrix-card rounded-lg p-4">
+        <div class="text-xs font-semibold text-slate-300 mb-2">Cell Temperatures at Peak (● = sensor)</div>
+        <div id="ds-heat"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const H = {{ hist_json|safe }};
+  const traces = [
+    { x: H.t, y: H.mx, type: 'scatter', mode: 'lines', name: 'hottest cell (true)', line: { color: '#EF4444' } },
+    { x: H.t, y: H.ntc1, type: 'scatter', mode: 'lines', name: 'NTC 1 reading', line: { dash: 'dash', color: '#94A3B8' } }
+  ];
+  if ({{ 'true' if c.est else 'false' }}) {
+    traces.push({ x: H.t, y: H.me, type: 'scatter', mode: 'lines', name: 'estimator hottest', line: { color: '#00D4FF' } });
+  }
+  VoltrixCharts.render('ds-discharge', traces, {
+    title: { text: '{{ cfg.P|int }} W Constant-Power Discharge', font: { size: 13 } },
+    xaxis: { title: 's' }, yaxis: { title: '°C' },
+    shapes: [{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 60, y1: 60, line: { dash: 'dot', color: '#EF4444' } }]
+  });
+  VoltrixCharts.renderHeatmap('ds-heat', H.peak_heatmap);
+</script>
+{% endblock %}

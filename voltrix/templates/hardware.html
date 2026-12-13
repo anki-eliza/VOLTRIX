@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-100">Hardware Data Explorer</h1>
+    <p class="text-sm text-slate-400">Upload <code>VOLTRIX_dateset for single_cell_hardware.csv</code> or compatible ESP32 CSV logs with explicit schema validation and provenance labels.</p>
+  </div>
+  {% if dataset %}
+  <a href="/hardware/export.csv" class="px-3.5 py-2 rounded bg-[#18263A] border border-slate-600 text-xs font-semibold text-slate-100">Download Validated CSV</a>
+  {% endif %}
+</div>
+
+{% if error %}
+<div class="p-3 rounded bg-rose-500/10 border border-rose-500/40 text-rose-300 text-xs">{{ error }}</div>
+{% endif %}
+
+<form method="post" action="/hardware/upload" enctype="multipart/form-data" class="voltrix-card rounded-lg p-4 flex flex-wrap items-center gap-3 text-xs">
+  <input type="file" name="file" accept=".csv" required class="text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:bg-[#18263A] file:text-[#00D4FF] file:font-semibold" />
+  <button type="submit" class="px-4 py-2 rounded bg-[#00D4FF] text-[#080D18] font-semibold">Upload &amp; Validate CSV</button>
+</form>
+
+{% if dataset and explorer %}
+{% set k = dataset.kpis %}
+{% set rpt = dataset.report %}
+<div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+  <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Initial Voltage</div><div class="text-base font-mono-num font-semibold mt-0.5">{{ k.initial_voltage_V if k.initial_voltage_V is not none else 'Unavailable' }} V</div></div>
+  <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Final Voltage</div><div class="text-base font-mono-num font-semibold mt-0.5">{{ k.final_voltage_V if k.final_voltage_V is not none else 'Unavailable' }} V</div></div>
+  <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Avg Current</div><div class="text-base font-mono-num font-semibold mt-0.5">{{ k.avg_current_A if k.avg_current_A is not none else 'Unavailable' }} A</div></div>
+  <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Max Current</div><div class="text-base font-mono-num font-semibold mt-0.5">{{ k.max_current_A if k.max_current_A is not none else 'Unavailable' }} A</div></div>
+  <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Max Temp</div><div class="text-base font-mono-num font-semibold mt-0.5">{{ k.max_temp_C if k.max_temp_C is not none else 'Unavailable' }} °C</div></div>
+  <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Final SOC</div><div class="text-base font-mono-num font-semibold mt-0.5">{{ k.final_soc_pct if k.final_soc_pct is not none else 'Unavailable' }} %</div></div>
+  <div class="voltrix-card rounded-lg p-3"><div class="text-xs text-slate-400">Total Energy</div><div class="text-base font-mono-num font-semibold mt-0.5">{{ k.total_energy_Wh if k.total_energy_Wh is not none else 'Unavailable' }} Wh</div></div>
+</div>
+
+<!-- Data Quality & Provenance -->
+<div class="voltrix-card rounded-lg p-4 space-y-2 text-xs">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <span class="font-semibold text-sm text-slate-100">Dataset Validation ({{ dataset.filename }} · {{ rpt.row_count }} rows × {{ rpt.column_count }} cols)</span>
+    <span class="font-mono-num px-2 py-0.5 rounded {{ 'bg-emerald-500/15 text-emerald-300' if rpt.valid else 'bg-rose-500/15 text-rose-300' }}">{{ 'VALID' if rpt.valid else 'ISSUES FOUND' }}</span>
+  </div>
+  <div class="text-slate-400">Topology: <strong class="text-slate-200">{{ k.topology }}</strong> · Chemistry: <strong class="text-slate-200">{{ k.chemistry }}</strong> · Scenarios: {{ rpt.scenarios|join(', ') }} · Monotonic time: {{ rpt.monotonic_time }}</div>
+  {% for iss in rpt.issues %}
+  <div class="p-2 rounded bg-[#0D1524] border border-slate-800 text-slate-300">[{{ iss.severity|upper }} · {{ iss.category }}] {{ iss.message }}</div>
+  {% endfor %}
+</div>
+
+<!-- Time Range Filter -->
+<form method="get" action="/hardware" class="voltrix-card rounded-lg p-3 flex flex-wrap items-end gap-3 text-xs">
+  <div><label class="text-slate-400">Min {{ explorer.time_col }}</label><input type="number" step="any" name="t_min" value="{{ t_min if t_min is not none else '' }}" class="mt-1 w-28 rounded bg-[#080D18] border border-slate-700 px-2 py-1 font-mono-num" /></div>
+  <div><label class="text-slate-400">Max {{ explorer.time_col }}</label><input type="number" step="any" name="t_max" value="{{ t_max if t_max is not none else '' }}" class="mt-1 w-28 rounded bg-[#080D18] border border-slate-700 px-2 py-1 font-mono-num" /></div>
+  <button type="submit" class="px-3 py-1.5 rounded bg-[#18263A] border border-slate-600 text-slate-100 font-semibold">Apply Time Range</button>
+</form>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+  <div class="voltrix-card rounded-lg p-4"><div id="hw-v" class="h-64"></div></div>
+  <div class="voltrix-card rounded-lg p-4"><div id="hw-ip" class="h-64"></div></div>
+  <div class="voltrix-card rounded-lg p-4"><div id="hw-se" class="h-64"></div></div>
+  <div class="voltrix-card rounded-lg p-4"><div id="hw-t" class="h-64"></div></div>
+</div>
+
+<script>
+  const E = {{ explorer_json|safe }};
+  const s = E.series;
+  const line = (key, name, color) => s[key] ? ({ x: E.t, y: s[key], type: 'scatter', mode: 'lines', name, line: { color } }) : null;
+  VoltrixCharts.render('hw-v', [line('terminal_voltage_V_model', 'Terminal V (Model)', '#00D4FF'), line('pack_ocv_V_model', 'OCV (Model)', '#8B5CF6')].filter(Boolean), { title: { text: 'Voltage vs Time', font: { size: 13 } }, xaxis: { title: E.time_col }, yaxis: { title: 'V' } });
+  VoltrixCharts.render('hw-ip', [line('load_current_A', 'Load Current (Measured)', '#F59E0B'), line('power_W_model', 'Power W (Model)', '#10B981')].filter(Boolean), { title: { text: 'Current & Power vs Time', font: { size: 13 } }, xaxis: { title: E.time_col } });
+  VoltrixCharts.render('hw-se', [line('soc_pct_model', 'SOC % (Model)', '#00D4FF'), line('energy_Wh_model', 'Energy Wh (Model)', '#10B981')].filter(Boolean), { title: { text: 'SOC & Energy vs Time', font: { size: 13 } }, xaxis: { title: E.time_col } });
+  VoltrixCharts.render('hw-t', [line('T1_C_model', 'T1 (Model)', '#EF4444'), line('T2_C_model', 'T2 (Model)', '#F59E0B'), line('T3_C_model', 'T3 (Model)', '#00D4FF')].filter(Boolean), { title: { text: 'Temperatures T1–T3 vs Time', font: { size: 13 } }, xaxis: { title: E.time_col }, yaxis: { title: '°C' } });
+</script>
+{% else %}
+<div class="voltrix-card rounded-lg p-6 text-sm text-slate-400">
+  No hardware CSV loaded yet. Upload <code>VOLTRIX_dateset for single_cell_hardware.csv</code> above to inspect all 39 channels, provenance labels, and protection flags.
+</div>
+{% endif %}
+{% endblock %}

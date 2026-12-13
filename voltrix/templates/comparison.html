@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-100">Design Comparison (A / B / C)</h1>
+    <p class="text-sm text-slate-400">Side-by-side thermal, electrical, mass, volume, and BOM trade-off analysis for {{ cfg.Np }}P at {{ cfg.P|int }} W.</p>
+  </div>
+  <form method="get" action="/compare" class="flex items-center gap-3 text-xs">
+    {% for k in ['A', 'B', 'C'] %}
+    <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-slate-700 bg-[#121E30]">
+      <input type="checkbox" name="selected" value="{{ k }}" {{ 'checked' if k in selected_archs else '' }} class="accent-[#00D4FF]" />
+      <span>Arch {{ k }}</span>
+    </label>
+    {% endfor %}
+    <button type="submit" class="px-3 py-1.5 rounded bg-[#00D4FF] text-[#080D18] font-semibold">Compare</button>
+  </form>
+</div>
+
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+  <div class="voltrix-card rounded-lg p-3"><div id="cmp-pk" class="h-64"></div></div>
+  <div class="voltrix-card rounded-lg p-3"><div id="cmp-ch" class="h-64"></div></div>
+  <div class="voltrix-card rounded-lg p-3"><div id="cmp-bom" class="h-64"></div></div>
+  <div class="voltrix-card rounded-lg p-3"><div id="cmp-mass" class="h-64"></div></div>
+</div>
+
+<div class="voltrix-card rounded-lg overflow-x-auto">
+  <table class="w-full text-left text-xs">
+    <thead class="bg-[#0D1524] text-slate-400 uppercase">
+      <tr>
+        <th class="px-4 py-2.5">Metric</th>
+        {% for k in selected_archs %}<th class="px-4 py-2.5">Arch {{ k }} — {{ arch_names[k] }}</th>{% endfor %}
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-800/80 font-mono-num">
+      <tr><td class="px-4 py-2 text-slate-300 font-sans">Peak discharge T (°C)</td>{% for k in selected_archs %}<td class="px-4 py-2">{{ "%.1f"|format(comp[k].result.pk) }}</td>{% endfor %}</tr>
+      <tr><td class="px-4 py-2 text-slate-300 font-sans">Rapid-charge peak T (°C)</td>{% for k in selected_archs %}<td class="px-4 py-2">{{ "%.1f"|format(comp[k].result.ch.pk) }}</td>{% endfor %}</tr>
+      <tr><td class="px-4 py-2 text-slate-300 font-sans">Sensor reads (°C)</td>{% for k in selected_archs %}<td class="px-4 py-2">{{ "%.1f"|format(comp[k].result.sensPk) }}</td>{% endfor %}</tr>
+      <tr><td class="px-4 py-2 text-slate-300 font-sans">Cell spread (K)</td>{% for k in selected_archs %}<td class="px-4 py-2">{{ "%.1f"|format(comp[k].result.spr) }}</td>{% endfor %}</tr>
+      <tr><td class="px-4 py-2 text-slate-300 font-sans">Delivered energy (Wh)</td>{% for k in selected_archs %}<td class="px-4 py-2">{{ "%.1f"|format(comp[k].result.E) }}</td>{% endfor %}</tr>
+      <tr><td class="px-4 py-2 text-slate-300 font-sans">Min power (W)</td>{% for k in selected_archs %}<td class="px-4 py-2">{{ "%.0f"|format(comp[k].result.minP) }}</td>{% endfor %}</tr>
+      <tr><td class="px-4 py-2 text-slate-300 font-sans">Charge time (min)</td>{% for k in selected_archs %}<td class="px-4 py-2">{{ comp[k].result.ch.min }}</td>{% endfor %}</tr>
+      <tr><td class="px-4 py-2 text-slate-300 font-sans">Mass (kg) / Volume (L)</td>{% for k in selected_archs %}<td class="px-4 py-2">{{ "%.2f"|format(comp[k].result.mass) }} / {{ "%.2f"|format(comp[k].result.vol) }}</td>{% endfor %}</tr>
+      <tr><td class="px-4 py-2 text-slate-300 font-sans">Specific energy (Wh/kg)</td>{% for k in selected_archs %}<td class="px-4 py-2">{{ comp[k].specific_energy }}</td>{% endfor %}</tr>
+      <tr><td class="px-4 py-2 text-slate-300 font-sans">Cost per Wh (₹)</td>{% for k in selected_archs %}<td class="px-4 py-2">{{ comp[k].cost_per_wh }}</td>{% endfor %}</tr>
+      <tr><td class="px-4 py-2 text-slate-300 font-sans">BOM (₹)</td>{% for k in selected_archs %}<td class="px-4 py-2">₹{{ "{:,}".format(comp[k].result.bom) }}</td>{% endfor %}</tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+  const C = {{ chart_json|safe }};
+  const bar = (id, title, y, lim) => VoltrixCharts.render(id, [{
+    type: 'bar', x: C.archs, y: y, marker: { color: C.colors }, text: y.map(String), textposition: 'auto'
+  }], {
+    title: { text: title, font: { size: 12 } },
+    margin: { t: 36, r: 10, b: 28, l: 40 },
+    shapes: [{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: lim, y1: lim, line: { dash: 'dot', color: '#EF4444' } }]
+  });
+  bar('cmp-pk', 'Peak T Discharge (°C)', C.pk, 60);
+  bar('cmp-ch', 'Peak T Rapid Charge (°C)', C.ch_pk, 45);
+  bar('cmp-bom', 'BOM (₹)', C.bom, 4500);
+  bar('cmp-mass', 'Mass (kg)', C.mass, 1.0);
+</script>
+{% endblock %}

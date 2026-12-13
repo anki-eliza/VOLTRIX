@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-100">Exhaustive Design Optimiser</h1>
+    <p class="text-sm text-slate-400">Evaluates all 28 candidates across Np (2–5), path (A/B/C), and derating Td0 under R1–R10 constraints.</p>
+  </div>
+  <form method="post" action="/optimiser/sweep">
+    <button type="submit" class="px-4 py-2 rounded bg-[#00D4FF] hover:bg-cyan-300 text-[#080D18] font-semibold text-sm">
+      Run Exhaustive Sweep
+    </button>
+  </form>
+</div>
+
+{% if sweep_data %}
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+  <div class="voltrix-card rounded-lg p-3"><div id="opt-bom-pk" class="h-80"></div></div>
+  <div class="voltrix-card rounded-lg p-3"><div id="opt-mass-bom" class="h-80"></div></div>
+  <div class="voltrix-card rounded-lg p-3"><div id="opt-pk-tch" class="h-80"></div></div>
+</div>
+
+{% if counterfactual %}
+<div class="voltrix-card rounded-lg p-4 border-l-4 border-l-[#00D4FF] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
+  <div>
+    <strong>Counterfactual:</strong> Current design <span class="font-mono-num text-rose-400">{{ counterfactual.current.id }}</span> fails constraints.
+    Smallest feasible fix: <span class="font-mono-num text-emerald-400 font-semibold">{{ counterfactual.recommended.id }}</span>
+    ({{ "%.1f"|format(counterfactual.recommended.pk) }} °C, ₹{{ counterfactual.recommended.bom }}).
+  </div>
+  <form method="post" action="/optimiser/apply">
+    <input type="hidden" name="design_path" value="{{ counterfactual.recommended.p }}" />
+    <input type="hidden" name="Np" value="{{ counterfactual.recommended.Np }}" />
+    <input type="hidden" name="Td0" value="{{ counterfactual.recommended.Td }}" />
+    <button type="submit" class="px-3 py-1.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">Load Recommended into Studio</button>
+  </form>
+</div>
+{% endif %}
+
+{% if sweep_data.picks %}
+<div class="voltrix-card rounded-lg overflow-x-auto">
+  <div class="px-4 py-2.5 border-b border-slate-800 text-xs text-slate-400">
+    {{ sweep_data.candidates|length }} candidates · {{ sweep_data.feasible_count }} feasible · {{ sweep_data.pareto_count }} on Pareto front
+  </div>
+  <table class="w-full text-left text-xs">
+    <thead class="bg-[#0D1524] text-slate-400 uppercase">
+      <tr><th class="px-4 py-2.5">Pick</th><th class="px-4 py-2.5">Design</th><th class="px-4 py-2.5">Peak T</th><th class="px-4 py-2.5">BOM ₹</th><th class="px-4 py-2.5">Mass kg</th><th class="px-4 py-2.5">Charge min</th><th class="px-4 py-2.5">Action</th></tr>
+    </thead>
+    <tbody class="divide-y divide-slate-800/80 font-mono-num">
+      {% for label, row in sweep_data.picks.items() %}
+      <tr>
+        <td class="px-4 py-2 font-sans font-semibold text-[#00D4FF]">{{ label }}</td>
+        <td class="px-4 py-2">{{ row.id }}</td>
+        <td class="px-4 py-2">{{ "%.1f"|format(row.pk) }} °C</td>
+        <td class="px-4 py-2">₹{{ row.bom }}</td>
+        <td class="px-4 py-2">{{ "%.2f"|format(row.mass) }}</td>
+        <td class="px-4 py-2">{{ row.tch }}</td>
+        <td class="px-4 py-2">
+          <form method="post" action="/optimiser/apply">
+            <input type="hidden" name="design_path" value="{{ row.p }}" />
+            <input type="hidden" name="Np" value="{{ row.Np }}" />
+            <input type="hidden" name="Td0" value="{{ row.Td }}" />
+            <button type="submit" class="px-2.5 py-1 rounded bg-[#18263A] hover:bg-slate-700 border border-slate-600 text-slate-100">Apply</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<script>
+  const S = {{ sweep_json|safe }}.candidates;
+  const cols = { A: '#e8663d', B: '#0b84d8', C: '#6b4fc0' };
+  const plotSweep = (id, xKey, yKey, xLabel, yLabel) => {
+    const traces = ['A', 'B', 'C'].map(p => {
+      const d = S.filter(c => c.p === p);
+      return {
+        type: 'scatter', mode: 'markers', name: 'Path ' + p,
+        x: d.map(c => c[xKey]), y: d.map(c => c[yKey]), text: d.map(c => c.id),
+        marker: {
+          color: cols[p], size: d.map(c => 7 + c.E / 30),
+          symbol: d.map(c => c.feas ? 'circle' : 'circle-open'),
+          line: { width: d.map(c => c.par ? 3 : 1), color: cols[p] }
+        }
+      };
+    });
+    VoltrixCharts.render(id, traces, { xaxis: { title: xLabel }, yaxis: { title: yLabel } });
+  };
+  plotSweep('opt-bom-pk', 'bom', 'pk', 'BOM (₹)', 'Peak T (°C)');
+  plotSweep('opt-mass-bom', 'mass', 'bom', 'Mass (kg)', 'BOM (₹)');
+  plotSweep('opt-pk-tch', 'pk', 'tch', 'Peak T (°C)', 'Charge Time (min)');
+</script>
+{% else %}
+<div class="voltrix-card rounded-lg p-6 text-sm text-slate-400">
+  Click <strong>Run Exhaustive Sweep</strong> to evaluate all 28 candidates under R1–R10 constraints.
+</div>
+{% endif %}
+{% endblock %}

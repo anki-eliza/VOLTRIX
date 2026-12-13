@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-2">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-100">Engineering System Overview</h1>
+    <p class="text-sm text-slate-400">
+      {{ arch_names[cfg.design_path] }} · All telemetry below is lumped-model predicted
+      ({{ "R25 calibrated" if cfg.calibrated else "R25 assumed" }}).
+    </p>
+  </div>
+  <div class="text-xs font-mono-num text-slate-400">
+    Requirements: <span class="text-emerald-400">{{ reqs_ok }} meets</span> ·
+    <span class="text-amber-400">{{ reqs_warn }} marginal</span> ·
+    <span class="text-rose-400">{{ reqs_bad }} fails</span>
+  </div>
+</div>
+
+<!-- System Architecture Specs -->
+<div class="voltrix-card rounded-lg p-4 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 text-xs">
+  <div><div class="text-slate-400">Architecture</div><div class="font-mono-num font-semibold text-[#00D4FF] mt-0.5">Path {{ cfg.design_path }}</div></div>
+  <div><div class="text-slate-400">Series Cells</div><div class="font-mono-num font-semibold mt-0.5">4S</div></div>
+  <div><div class="text-slate-400">Parallel Strings</div><div class="font-mono-num font-semibold mt-0.5">{{ cfg.Np }}P ({{ 4 * cfg.Np }} cells)</div></div>
+  <div><div class="text-slate-400">Nominal Voltage</div><div class="font-mono-num font-semibold mt-0.5">{{ "%.1f"|format(nominal_voltage_V) }} V</div></div>
+  <div><div class="text-slate-400">Pack Capacity</div><div class="font-mono-num font-semibold mt-0.5">{{ "%.1f"|format(pack_capacity_Ah) }} Ah</div></div>
+  <div><div class="text-slate-400">Load Power</div><div class="font-mono-num font-semibold mt-0.5">{{ cfg.P|int }} W</div></div>
+  <div><div class="text-slate-400">Ambient</div><div class="font-mono-num font-semibold mt-0.5">{{ cfg.Ta|int }} °C</div></div>
+  <div><div class="text-slate-400">R25 Status</div><div class="font-mono-num font-semibold mt-0.5 {{ 'text-emerald-400' if cfg.calibrated else 'text-amber-400' }}">{{ "Calibrated" if cfg.calibrated else "Assumed" }}</div></div>
+</div>
+
+<!-- 8 Engineering KPI Cards -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+  {% set kpis = [
+    ("Peak Cell Temp", "%.1f °C"|format(r.pk), "Predicted", "text-rose-400" if r.pk > 60 else "text-[#00D4FF]"),
+    ("Max Cell Spread", "%.1f K"|format(r.spr), "Predicted", "text-slate-100"),
+    ("Delivered Energy", "%.1f Wh"|format(r.E), "Predicted", "text-emerald-400"),
+    ("Min Delivered Power", "%.0f W"|format(r.minP), "Predicted", "text-slate-100"),
+    ("Rapid-Charge Peak", "%.1f °C"|format(r.ch.pk), "Predicted", "text-amber-400" if r.ch.pk > 45 else "text-emerald-400"),
+    ("Total BOM Cost", "₹%s"|format("{:,}".format(r.bom)), "Estimate", "text-slate-100"),
+    ("Pack Mass", "%.2f kg"|format(r.mass), "Estimate", "text-slate-100"),
+    ("Pack Volume", "%.2f L"|format(r.vol), "Estimate", "text-slate-100")
+  ] %}
+  {% for label, val, prov, color in kpis %}
+  <div class="voltrix-card rounded-lg p-3.5">
+    <div class="flex items-center justify-between text-xs text-slate-400">
+      <span>{{ label }}</span>
+      <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300">{{ prov }}</span>
+    </div>
+    <div class="mt-1.5 text-xl font-semibold font-mono-num {{ color }}">{{ val }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Charts Grid -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+  <div class="voltrix-card rounded-lg p-4"><div id="ov-temp-chart" class="h-72"></div></div>
+  <div class="voltrix-card rounded-lg p-4">
+    <div class="text-sm font-semibold mb-2">Peak Cell Temperature Heatmap (● = NTC Sensor)</div>
+    <div id="ov-heatmap"></div>
+  </div>
+  <div class="voltrix-card rounded-lg p-4"><div id="ov-power-energy-chart" class="h-72"></div></div>
+  <div class="voltrix-card rounded-lg p-4"><div id="ov-ntc-chart" class="h-72"></div></div>
+</div>
+
+<!-- Requirements Summary -->
+<div class="voltrix-card rounded-lg overflow-hidden">
+  <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+    <h2 class="text-sm font-semibold">Requirements Compliance Summary (R1–R10)</h2>
+    <a href="/conflicts" class="text-xs text-[#00D4FF] hover:underline">Open Full Traceability →</a>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-xs">
+      <thead class="bg-[#0D1524] text-slate-400 uppercase">
+        <tr><th class="px-4 py-2.5">ID</th><th class="px-4 py-2.5">Requirement</th><th class="px-4 py-2.5">Result</th><th class="px-4 py-2.5">Status</th></tr>
+      </thead>
+      <tbody class="divide-y divide-slate-800/80">
+        {% for id, req, res, st in reqs %}
+        <tr>
+          <td class="px-4 py-2 font-mono-num font-semibold text-slate-200">{{ id }}</td>
+          <td class="px-4 py-2 text-slate-300">{{ req }}</td>
+          <td class="px-4 py-2 font-mono-num text-slate-200">{{ res }}</td>
+          <td class="px-4 py-2 font-mono-num">
+            {% if st == 'ok' %}<span class="text-emerald-400">PASS</span>
+            {% elif st == 'warn' %}<span class="text-amber-400">MARGINAL</span>
+            {% else %}<span class="text-rose-400">FAIL</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  const H = {{ hist_json|safe }};
+  const tempTraces = [
+    { x: H.t, y: H.mx, type: 'scatter', mode: 'lines', name: 'Hottest cell (true)', line: { color: '#EF4444', width: 2 } },
+    { x: H.t, y: H.ntc1, type: 'scatter', mode: 'lines', name: 'NTC 1', line: { color: '#94A3B8', dash: 'dash' } }
+  ];
+  if ({{ 'true' if c.est else 'false' }}) {
+    tempTraces.push({ x: H.t, y: H.me, type: 'scatter', mode: 'lines', name: 'Estimator hottest', line: { color: '#00D4FF' } });
+  }
+  VoltrixCharts.render('ov-temp-chart', tempTraces, {
+    title: { text: 'Discharge Temperature Curve (°C)', font: { size: 13 } },
+    xaxis: { title: 'Time (s)' }, yaxis: { title: 'Temp (°C)' },
+    shapes: [{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 60, y1: 60, line: { dash: 'dot', color: '#EF4444' } }]
+  });
+  VoltrixCharts.renderHeatmap('ov-heatmap', H.peak_heatmap);
+  VoltrixCharts.render('ov-power-energy-chart', [
+    { x: H.t, y: H.power_W, type: 'scatter', mode: 'lines', name: 'Power (W)', line: { color: '#8B5CF6' } },
+    { x: H.t, y: H.energy_Wh, type: 'scatter', mode: 'lines', name: 'Energy (Wh)', yaxis: 'y2', line: { color: '#10B981' } }
+  ], {
+    title: { text: 'Power Profile & Cumulative Energy Delivery', font: { size: 13 } },
+    xaxis: { title: 'Time (s)' }, yaxis: { title: 'Power (W)' },
+    yaxis2: { title: 'Energy (Wh)', overlaying: 'y', side: 'right', gridcolor: 'transparent' }
+  });
+  const ntcTraces = (H.ntc_all[0] || []).map((_, idx) => ({
+    x: H.t, y: H.ntc_all.map(r => r[idx]), type: 'scatter', mode: 'lines', name: 'NTC ' + (idx + 1)
+  }));
+  VoltrixCharts.render('ov-ntc-chart', ntcTraces, {
+    title: { text: 'NTC Sensor Temperature Channels', font: { size: 13 } },
+    xaxis: { title: 'Time (s)' }, yaxis: { title: 'Temp (°C)' }
+  });
+</script>
+{% endblock %}

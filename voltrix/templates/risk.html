@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-100">Monte Carlo Risk Analysis</h1>
+    <p class="text-sm text-slate-400">240 samples per design over R25 (18–30 mΩ), cell R (±10%), conductance (×0.5–1.5), and ambient (30–40 °C). Safety criterion: P95 + 5 K &lt; 60 °C.</p>
+  </div>
+  <form method="post" action="/risk/run">
+    <button type="submit" class="px-4 py-2 rounded bg-[#00D4FF] hover:bg-cyan-300 text-[#080D18] font-semibold text-sm">
+      Run 240 Samples / Design
+    </button>
+  </form>
+</div>
+
+{% if mc %}
+<div class="voltrix-card rounded-lg p-4"><div id="mc-hist" class="h-80"></div></div>
+
+<div class="voltrix-card rounded-lg overflow-x-auto">
+  <table class="w-full text-left text-xs">
+    <thead class="bg-[#0D1524] text-slate-400 uppercase">
+      <tr><th class="px-4 py-2.5">Design</th><th class="px-4 py-2.5">Median</th><th class="px-4 py-2.5">P95</th><th class="px-4 py-2.5">Worst</th><th class="px-4 py-2.5">P(T &gt; 60 °C)</th><th class="px-4 py-2.5">P95 + 5 K Rule</th><th class="px-4 py-2.5">Top Drivers (|r|)</th></tr>
+    </thead>
+    <tbody class="divide-y divide-slate-800/80 font-mono-num">
+      {% for k in ['A', 'B', 'C'] %}
+      {% set m = mc[k] %}
+      <tr>
+        <td class="px-4 py-2 font-semibold text-slate-100">{{ k }}</td>
+        <td class="px-4 py-2">{{ "%.1f"|format(m.med) }} °C</td>
+        <td class="px-4 py-2">{{ "%.1f"|format(m.p95) }} °C</td>
+        <td class="px-4 py-2">{{ "%.1f"|format(m.mx) }} °C</td>
+        <td class="px-4 py-2">{{ "%.0f"|format(m.pex * 100) }} %</td>
+        <td class="px-4 py-2">{{ 'PASS ✅' if m.rule_pass else 'FAIL ❌' }}</td>
+        <td class="px-4 py-2 font-sans text-slate-300">{% for a, b in m.sens[:2] %}{{ a }} {{ "%.2f"|format(b) }}{{ ", " if not loop.last else "" }}{% endfor %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<script>
+  const M = {{ mc_json|safe }};
+  const cols = { A: '#e8663d', B: '#0b84d8', C: '#6b4fc0' };
+  const traces = ['A', 'B', 'C'].map(k => ({
+    type: 'histogram', x: M[k].pk, name: 'Design ' + k, marker: { color: cols[k] }, opacity: 0.55, xbins: { size: 1 }
+  }));
+  VoltrixCharts.render('mc-hist', traces, {
+    barmode: 'overlay',
+    xaxis: { title: 'Peak T (°C)' }, yaxis: { title: 'Sample Count' },
+    shapes: [
+      { type: 'line', yref: 'paper', y0: 0, y1: 1, x0: 60, x1: 60, line: { dash: 'dot', color: '#EF4444' } },
+      { type: 'line', yref: 'paper', y0: 0, y1: 1, x0: 55, x1: 55, line: { dash: 'dot', color: '#F59E0B' } }
+    ]
+  });
+</script>
+{% else %}
+<div class="voltrix-card rounded-lg p-6 text-sm text-slate-400">
+  Click <strong>Run 240 Samples / Design</strong> to evaluate uncertainty bands and P95 + 5 K margin.
+</div>
+{% endif %}
+{% endblock %}

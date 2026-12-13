@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+<div>
+  <h1 class="text-2xl font-bold text-slate-100">Fault Injection Lab</h1>
+  <p class="text-sm text-slate-400">Injects faults at t = 150 s into Architecture B to compare FDI-enabled vs FDI-disabled responses.</p>
+</div>
+
+<form method="post" action="/faults/inject" class="voltrix-card rounded-lg p-4 grid grid-cols-1 md:grid-cols-4 gap-3 items-end text-xs">
+  <div>
+    <label class="block text-slate-400 mb-1">Fault Type</label>
+    <select name="fault_type" class="w-full rounded bg-[#080D18] border border-slate-700 px-2.5 py-2 text-slate-100">
+      {% for fk, flabel in fault_labels.items() %}
+      <option value="{{ fk }}" {{ 'selected' if fk == selected_fault else '' }}>{{ flabel }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label class="block text-slate-400 mb-1">Affected NTC</label>
+    <select name="ntc_index" class="w-full rounded bg-[#080D18] border border-slate-700 px-2.5 py-2 text-slate-100">
+      {% for i in [0, 1, 2] %}
+      <option value="{{ i }}" {{ 'selected' if i == selected_ntc else '' }}>NTC {{ i + 1 }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label class="block text-slate-400 mb-1">Target Cell (for R rise)</label>
+    <input type="number" name="cell_index" min="0" max="{{ 4 * cfg.Np - 1 }}" value="{{ selected_cell }}" class="w-full rounded bg-[#080D18] border border-slate-700 px-2.5 py-2 font-mono-num text-slate-100" />
+  </div>
+  <button type="submit" class="py-2 px-4 rounded bg-[#00D4FF] hover:bg-cyan-300 text-[#080D18] font-semibold text-sm">
+    Inject Fault
+  </button>
+</form>
+
+{% if fault_res %}
+<div class="voltrix-card rounded-lg p-4"><div id="flt-chart" class="h-80"></div></div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+  <div class="voltrix-card rounded-lg p-4 space-y-2 text-xs">
+    <h2 class="text-sm font-semibold text-slate-100">Protection &amp; Alarm Timeline</h2>
+    {% if fault_res.on.ev %}
+      {% for t, msg in fault_res.on.ev %}
+      <div class="p-2 rounded bg-[#0D1524] border border-slate-800 flex gap-2">
+        <span class="font-mono-num text-[#00D4FF] shrink-0">{{ t }} s</span>
+        <span class="text-slate-200">{{ msg }}</span>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="text-slate-400">No alarm raised: fault within noise band or without effect on readings.</div>
+    {% endif %}
+  </div>
+  <div class="voltrix-card rounded-lg p-4 space-y-2 text-sm">
+    <h2 class="font-semibold text-slate-100">Thermal Safety Outcome</h2>
+    <div class="font-mono-num text-xs text-slate-300">Peak with detection: <strong class="text-emerald-400">{{ fault_res.on.pk }} °C</strong> · Without detection: <strong class="text-rose-400">{{ fault_res.off.pk }} °C</strong></div>
+    {% if fault_res.on.safe %}
+    <div class="p-3 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs">SAFE STATE REACHED — peak cell temperature bounded ≤ 60 °C.</div>
+    {% else %}
+    <div class="p-3 rounded bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">CRITICAL — 60 °C limit exceeded: hotspot not bounded.</div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+  const F = {{ fault_json|safe }};
+  VoltrixCharts.render('flt-chart', [
+    { x: F.ok.t, y: F.ok.mx, type: 'scatter', mode: 'lines', name: 'No fault', line: { color: '#94A3B8' } },
+    { x: F.off.t, y: F.off.mx, type: 'scatter', mode: 'lines', name: 'Fault, detection OFF', line: { color: '#EF4444' } },
+    { x: F.on.t, y: F.on.mx, type: 'scatter', mode: 'lines', name: 'Fault, detection ON', line: { color: '#10B981' } }
+  ], {
+    title: { text: 'True Hottest-Cell Temperature', font: { size: 13 } },
+    xaxis: { title: 'Time (s)' }, yaxis: { title: '°C' },
+    shapes: [{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 60, y1: 60, line: { dash: 'dot', color: '#EF4444' } }]
+  });
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,5 @@
+{
+  "name": "Voltrix · battery design studio",
+  "description": "12-cell (4S3P) Samsung INR18650-25R backup pack design studio: lumped thermal-electrical simulation, Pareto optimiser, observer & sensor planner, Monte Carlo risk bands, FDI fault lab, conflict checker, and R25 twin calibration.",
+  "requestFramePermissions": []
+}

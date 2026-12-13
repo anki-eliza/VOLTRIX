@@ -1,0 +1,41 @@
+:root {
+  --bg-canvas: #080d18;
+  --bg-sidebar: #0d1524;
+  --bg-card: #121e30;
+  --bg-elevated: #18263a;
+  --accent-cyan: #00d4ff;
+  --accent-violet: #8b5cf6;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.voltrix-card {
+  background: linear-gradient(180deg, rgba(24, 38, 58, 0.72) 0%, rgba(18, 30, 48, 0.92) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.voltrix-card-accent {
+  border-color: rgba(0, 212, 255, 0.32);
+  box-shadow: 0 0 20px rgba(0, 212, 255, 0.07);
+}
+
+.htmx-indicator {
+  opacity: 0;
+  transition: opacity 150ms ease-in;
+}
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+  opacity: 1;
+}
